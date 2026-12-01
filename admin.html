@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Заявки — демо-панель</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7fb;color:#0e1726;font-family:"Segoe UI",system-ui,Arial,sans-serif;line-height:1.55}
+.wrap{max-width:1180px;margin:0 auto;padding:26px 20px 60px}
+a{color:#2563eb;text-decoration:none}
+h1{font-size:26px;margin:8px 0 4px}
+p.sub{color:#5a6b85;margin:0 0 18px;font-size:14px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+input[type=search]{flex:1;min-width:220px;padding:11px 13px;border:1px solid #e2e8f2;border-radius:10px;font:inherit;background:#fff}
+button{padding:11px 15px;border-radius:10px;border:1px solid #e2e8f2;background:#fff;font:inherit;cursor:pointer}
+button.primary{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:700}
+button.danger{color:#b91c1c}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2e8f2;border-radius:12px;overflow:hidden;font-size:14px}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid #eef2f8;vertical-align:top}
+th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#5a6b85;background:#fafbfe}
+tr:last-child td{border-bottom:0}
+.empty{padding:34px;text-align:center;color:#5a6b85;background:#fff;border:1px dashed #dbe3f0;border-radius:12px}
+.tag{display:inline-block;padding:2px 7px;border-radius:6px;background:#eef4ff;color:#1d4ed8;font-size:11.5px}
+.note{margin-top:16px;font-size:12.5px;color:#5a6b85}
+@media(max-width:760px){table{display:block;overflow-x:auto;white-space:nowrap}}
+</style></head><body><div class="wrap">
+<h1>Заявки с демо-сайтов</h1>
+<p class="sub">Локальная панель: показывает записи, сохранённые в этом браузере (localStorage). На реальном сайте здесь будет база или CRM.</p>
+<div class="bar">
+  <input type="search" id="search" placeholder="Поиск по имени, телефону, сайту…">
+  <button id="export">Экспорт CSV</button>
+  <button class="danger" id="clear">Очистить</button>
+  <a href="index.html" style="padding:11px 4px">← Каталог</a>
+</div>
+<div id="list"></div>
+<p class="note">Данные не отправляются на сервер. Чтобы принимать заявки по-настоящему, подключите endpoint (Formspree, Telegram-бот, собственную CRM) — см. README.</p>
+</div>
+<script>
+var listEl = document.getElementById('list');
+var state = [];
+
+function load() {
+  state = [];
+  for (var i = 0; i < localStorage.length; i++) {
+    var k = localStorage.key(i);
+    if (k && k.indexOf('bz_booking:') === 0) {
+      try {
+        var arr = JSON.parse(localStorage.getItem(k) || '[]');
+        arr.forEach(function (r) { state.push(r); });
+      } catch (e) {}
+    }
+  }
+  state.sort(function (a, b) { return (b.created || '').localeCompare(a.created || ''); });
+  render();
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
+}
+function render() {
+  var needle = document.getElementById('search').value.trim().toLowerCase();
+  var rows = state.filter(function (r) {
+    if (!needle) return true;
+    return [r.name, r.phone, r.site, r.service, r.comment].join(' ').toLowerCase().indexOf(needle) !== -1;
+  });
+  if (!rows.length) { listEl.innerHTML = '<div class="empty">Заявок пока нет. Откройте любой сайт и запишитесь — запись появится здесь.</div>'; return; }
+  var h = '<table><thead><tr><th>№</th><th>Создана</th><th>Сайт</th><th>Имя</th><th>Телефон</th><th>Услуга</th><th>Дата записи</th><th>Комментарий</th></tr></thead><tbody>';
+  rows.forEach(function (r) {
+    h += '<tr><td>' + esc(r.number) + '</td><td>' + esc((r.created || '').replace('T', ' ').slice(0, 16)) + '</td>' +
+      '<td><span class="tag">' + esc(r.site) + '</span></td><td>' + esc(r.name) + '</td>' +
+      '<td><a href="tel:' + esc(r.phone) + '">' + esc(r.phone) + '</a></td>' +
+      '<td>' + esc(r.service) + '</td><td>' + esc(r.date) + ' ' + esc(r.time) + '</td>' +
+      '<td>' + esc(r.comment || '—') + '</td></tr>';
+  });
+  listEl.innerHTML = h + '</tbody></table>';
+}
+function exportCsv() {
+  var head = ['Номер', 'Создана', 'Сайт', 'Имя', 'Телефон', 'Услуга', 'Авто', 'Дата', 'Время', 'Комментарий'];
+  var lines = [head.join(';')];
+  state.forEach(function (r) {
+    lines.push([r.number, r.created, r.site, r.name, r.phone, r.service, r.car, r.date, r.time, r.comment]
+      .map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(';'));
+  });
+  var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'zayavki.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+document.getElementById('search').addEventListener('input', render);
+document.getElementById('export').addEventListener('click', exportCsv);
+document.getElementById('clear').addEventListener('click', function () {
+  if (!confirm('Удалить все локальные заявки?')) return;
+  var keys = [];
+  for (var i = 0; i < localStorage.length; i++) {
+    var k = localStorage.key(i);
+    if (k && k.indexOf('bz_booking:') === 0) keys.push(k);
+  }
+  keys.forEach(function (k) { localStorage.removeItem(k); });
+  load();
+});
+load();
+</script></body></html>
